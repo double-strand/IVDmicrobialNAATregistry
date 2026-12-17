@@ -40,7 +40,7 @@ suppressPackageStartupMessages({
   library(ellmer)        
   library(jsonlite)      
   library(cachem)
-  library(XML)           # efetch XML parsing for DetectionRank lineage walk
+  library(XML)           
 })
 
 
@@ -132,14 +132,14 @@ with_cache <- function(key, force_refresh = FALSE, expr) {
   result
 }
 
-# get_fda_summary_text: supports 510(k) (K), De Novo (DEN), and PMA (P)
+# getting_fda_summary_text: supports 510(k) (K), De Novo (DEN), and PMA (P)
 get_fda_summary_text <- function(submission_id) {
   candidate_urls <- character(0)
   
   if (str_starts(submission_id, "K")) {
     yr_prefix <- substr(submission_id, 2, 3)
     yr_num    <- suppressWarnings(as.integer(yr_prefix))
-    # Pre-2002 510(k)s sometimes reside in /cdrh_docs/pdf/ without a year suffix
+    # getting pre-2002 510(k)s that sometimes reside in /cdrh_docs/pdf/ without a year suffix
     if (!is.na(yr_num) && yr_num >= 2 && yr_num <= 50) {
       candidate_urls <- c(
         paste0("https://www.accessdata.fda.gov/cdrh_docs/pdf", yr_prefix, "/", submission_id, ".pdf"),
@@ -153,7 +153,7 @@ get_fda_summary_text <- function(submission_id) {
     }
   } else if (str_starts(submission_id, "DEN")) {
     yr_prefix <- substr(submission_id, 4, 5)
-    # De Novo decision summaries reside in /cdrh_docs/reviews/DENxxxxxx.pdf or /cdrh_docs/pdf<YY>/DENxxxxxx.pdf
+    # getting De Novo decision summaries residing in /cdrh_docs/reviews/DENxxxxxx.pdf or /cdrh_docs/pdf<YY>/DENxxxxxx.pdf
     candidate_urls <- c(
       paste0("https://www.accessdata.fda.gov/cdrh_docs/reviews/", submission_id, ".pdf"),
       paste0("https://www.accessdata.fda.gov/cdrh_docs/pdf", yr_prefix, "/", submission_id, ".pdf"),
@@ -162,7 +162,7 @@ get_fda_summary_text <- function(submission_id) {
   } else if (str_starts(submission_id, "P")) {
     yr_prefix <- substr(submission_id, 2, 3)
     yr_num    <- suppressWarnings(as.integer(yr_prefix))
-    # PMA Summary of Safety and Effectiveness Data (SSED) files carry a 'B.pdf' suffix
+    # geting PMA Summary of Safety and Effectiveness Data (SSED) files carrying a 'B.pdf' suffix
     if (!is.na(yr_num) && yr_num >= 2 && yr_num <= 50) {
       candidate_urls <- c(
         paste0("https://www.accessdata.fda.gov/cdrh_docs/pdf", yr_prefix, "/", submission_id, "B.pdf"),
@@ -194,7 +194,7 @@ get_fda_summary_text <- function(submission_id) {
     }
   }
   
-  # Fallback for PMA / De Novo if direct PDF URL fails: query openFDA PMA API or FDA De Novo database page
+  # getting other PMA / De Novo if direct PDF URL fails: query openFDA PMA API or FDA De Novo database page
   if (str_starts(submission_id, "P")) {
     pma_txt <- tryCatch({
       api_url <- paste0("https://api.fda.gov/device/pma.json?search=pma_number:", submission_id, "&limit=1")
@@ -329,7 +329,7 @@ if (length(den_pma_in_na) > 0) {
 
 pdf_valid <- all_pdf_texts[!names(all_pdf_texts) %in% pdf_na]
 
-# Partition remaining pdf_na by regulatory pathway (PMA vs De Novo vs 510(k) vs Other)
+# partitioning remaining pdf_na by regulatory pathway (PMA vs De Novo vs 510(k) vs Other)
 pdf_na_pma    <- pdf_na[str_starts(pdf_na, "P")]
 pdf_na_denovo <- pdf_na[str_starts(pdf_na, "DEN")]
 pdf_na_510k   <- pdf_na[str_starts(pdf_na, "K")]
@@ -342,9 +342,8 @@ message(sprintf(
 ))
 
 # ── 3c. LLM Technology Classifier ────────────────────────────────────────────
-#   Key design decisions (informed by conversation history):
-#     • Fresh chat_google_gemini() object per document → no history contamination
-#     • responseMimeType = "application/json" → API-level JSON enforcement
+#     • Fresh chat_google_gemini() object per document to prevent history contamination
+#     • responseMimeType = "application/json" 
 #     • Schema validated before accepting result
 #     • give_up flag checked immediately after tryCatch to avoid ghost retries
 
@@ -376,7 +375,7 @@ get_technology <- function(doc_id, text_data,
     give_up <- FALSE
     
     tryCatch({
-      # Fresh object per call — zero cross-document history contamination
+      # freshing object per call: no cross-document history contamination
       chat_obj <- chat_google_gemini(
         model         = model,
         system_prompt = system_prompt,
@@ -388,7 +387,7 @@ get_technology <- function(doc_id, text_data,
         )
       )
       raw    <- chat_obj$chat(text_data)
-      # Strip markdown fences defensively even though responseMimeType should prevent them
+      # removing potential remaining markdown 
       json   <- raw |>
         str_replace("(?s)^\\s*```(?:json)?\\s*", "") |>
         str_replace("```\\s*$", "") |>
@@ -405,7 +404,7 @@ get_technology <- function(doc_id, text_data,
       }
     })
     
-    # Exit retry loop as soon as we have a valid result or a fatal error
+    # exiting retry loop as soon as a valid result is returned or a fatal error
     if (give_up || is_valid_tech_response(parsed)) break
   }
   
@@ -420,7 +419,7 @@ get_technology <- function(doc_id, text_data,
   )
 }
 
-# running classifier over all fetchable PDFs (cached)
+# running classifier over all fetchable cached PDFs 
 submission_tech_df <- with_cache("03_tech_classify", FORCE_REFRESH$tech_classify, function() {
   results <- Map(
     get_technology,
@@ -430,7 +429,7 @@ submission_tech_df <- with_cache("03_tech_classify", FORCE_REFRESH$tech_classify
   dplyr::bind_rows(results)
 })
 
-# Classify any newly recovered DEN / PMA texts that were NA in an older cache
+# classifying any newly recovered DEN / PMA texts that were NA in an older cache
 unclassified_valid <- setdiff(
   names(pdf_valid),
   submission_tech_df$Submission[!is.na(submission_tech_df$Technology)]
@@ -464,8 +463,8 @@ if (length(missing_from_tech) > 0) {
   submission_tech_df <- dplyr::bind_rows(submission_tech_df, na_rows)
 }
 
-# Route remaining PMA (P) and De Novo (DEN) submissions in pdf_na:
-# Infer technology from Trade.Name / Microorganism in microbial_df when PDF is unavailable
+# routing remaining PMA (P) and De Novo (DEN) submissions in pdf_na:
+# inferring technology from Trade.Name / Microorganism in microbial_df when PDF is unavailable
 pma_den_na_ids <- c(pdf_na_pma, pdf_na_denovo)
 if (length(pma_den_na_ids) > 0) {
   pma_den_meta <- microbial_df |>
@@ -512,7 +511,7 @@ print(table(submission_tech_df$Technology, useNA = "ifany"))
 
 # ── 3d. defining the NAAT gate ─────────────────────────────────────────────────
 # Amplification-based technologies: target nucleic acid is amplified.
-# Hybridization-only and Unclear are excluded.
+# Filtering out hybridization-only and unclear entries  
 AMPLIFICATION_TECH <- c("PCR", "Other_Amplification", "Hybrid_PCR_Hybridization")
 
 naat_submissions <- submission_tech_df |>
@@ -532,12 +531,12 @@ message(sprintf(
 # STEP 4 — Filter microbial_df and organism_mapping to NAAT submissions only
 #
 #   A Submission is NAAT if ANY of its comma-separated Submission IDs is in
-#   naat_submissions.  We keep the organism_mapping row when at least one of
+#   naat_submissions.  keeping the organism_mapping row when at least one of
 #   the Submissions linked to that label is a NAAT submission.
 ################################################################################
 
-# check: does at least one token in the comma-separated Submissions string
-# appear in the NAAT set?
+# checking if at least one token in the comma-separated Submissions string
+# appear in the NAAT set
 has_naat_submission <- function(submissions_str, naat_set) {
   ids <- str_split(submissions_str, ",")[[1]] |> str_squish()
   any(ids %in% naat_set)
@@ -663,7 +662,7 @@ pathogen_set1 <- merge(subset_1_1, pathogen_set1,
 
 # ==============================================================================
 # Step 7  - Expand Subset 2 multi-agent labels (e.g. "CT/GC"), apply acronym
-#             expansion, and resolve to NCBI Taxonomy IDs -> pathogen_set2.
+#             expansion, and resolve to NCBI Taxonomy IDs to pathogen_set2 object.
 # ==============================================================================
 
 process_subset2_agents <- function(df, mapping_vec) {
@@ -729,7 +728,7 @@ pathogen_set2 <- merge(subset_2_cleaned, pathogen_set2,
 pathogen_set1_2 <- bind_rows(pathogen_set1, pathogen_set2) |>
   filter(FDAregulatoryLabels != "Sepsis")
 
-# NER function — fresh Chat object per document (no history contamination)
+# NER function freshing chat object per document: no history contamination
 get_organisms_safely <- function(doc_id, text_data,
                                  max_retries   = 3,
                                  model         = GEMINI_MODEL,
@@ -747,7 +746,7 @@ get_organisms_safely <- function(doc_id, text_data,
     give_up <- FALSE
     
     tryCatch({
-      # Fresh Chat object per call — stateless, no history
+################## critical: fresh Chat object per call: no history#############
       ner_chat <- chat_google_gemini(
         model         = model,
         system_prompt = system_prompt,
@@ -784,7 +783,7 @@ get_organisms_safely <- function(doc_id, text_data,
   #   Submission          = doc_id,
   #   FDAregulatoryLabels = parsed,
   #   stringsAsFactors    = FALSE
-  # Extract only the "targets" array from the JSON object
+  # extracting only the "targets" array from the JSON object
   targets <- parsed[["targets"]]
   
   if (is.null(targets) || length(targets) == 0) return(empty_row)
@@ -800,10 +799,10 @@ get_organisms_safely <- function(doc_id, text_data,
 # Step 7b — Targeted NER for "Respiratory Viruses" submissions
 #
 # "Respiratory Viruses" passed the binomial/uninomial filter and mapped to an
-# NCBI TaxID, but that TaxID covers all viruses — far too broad to be useful.
+# NCBI TaxID, but that TaxID covers all viruses.
 # This step:
 #   1. Identifies all Submission IDs linked to "Respiratory Viruses".
-#   2. Fetches their FDA summary PDFs (reusing all_pdf_texts where available).
+#   2. Fetches their FDA summary PDFs.
 #   3. Runs a targeted LLM NER prompt asking for specific respiratory virus names.
 #   4. Resolves the extracted names to unique NCBI TaxIDs.
 #   5. Removes the "Respiratory Viruses" row from pathogen_set1_2 and appends
@@ -811,7 +810,7 @@ get_organisms_safely <- function(doc_id, text_data,
 # ==============================================================================
 
 
-# 1. Extract Submission IDs linked to "Respiratory Viruses"
+# extracting Submission IDs linked to "Respiratory Viruses"
 resp_virus_row <- pathogen_set1_2 |>
   filter(FDAregulatoryLabels == "Respiratory Viruses")
 
@@ -824,7 +823,7 @@ if (nrow(resp_virus_row) > 0) {
     unique()
 }
 
-# 2. Fetch PDF texts — reuse all_pdf_texts cache, fetch any missing ones
+# fetching PDF texts, i.e. reusing all_pdf_texts cache, fetching only any missing ones
 resp_virus_texts <- lapply(resp_virus_submissions, function(sid) {
   if (sid %in% names(all_pdf_texts) && !is.na(all_pdf_texts[[sid]])) {
     return(all_pdf_texts[[sid]])
@@ -840,29 +839,29 @@ message(sprintf(
   length(resp_virus_submissions) - length(resp_virus_texts_valid)
 ))
 
-# 3. Run targeted NER — fresh Chat object per document, no history contamination
+# running targeted NER and freshing chat object per document
 resp_virus_ner_raw <- with_cache(
   "07b_llm_ner_resp_viruses",
   FORCE_REFRESH$llm_ner_resp_viruses,
   function() {
     results <- Map(
-      get_organisms_safely,          # reuse the existing NER function
+      get_organisms_safely,          # reusing the existing NER function
       doc_id        = names(resp_virus_texts_valid),
       text_data     = resp_virus_texts_valid,
       MoreArgs      = list(
         max_retries   = 3,
         model         = GEMINI_MODEL,
-        system_prompt = NER_RESP_VIRUS_PROMPT   # targeted prompt
+        system_prompt = NER_RESP_VIRUS_PROMPT   
       )
     )
     dplyr::bind_rows(results)
   }
 )
 
-# 4. Build a label × Submissions mapping from NER results
+# building a label × Submissions mapping from NER results
 resp_virus_mapping <- resp_virus_ner_raw |>
   filter(!is.na(FDAregulatoryLabels), nzchar(FDAregulatoryLabels)) |>
-  # Apply the same taxonomic patches used elsewhere in the pipeline
+  # applying the same taxonomic patches used before in the script
   mutate(
     FDAregulatoryLabels = ifelse(
       FDAregulatoryLabels %in% names(taxonomic_patches),
@@ -876,7 +875,7 @@ resp_virus_mapping <- resp_virus_ner_raw |>
     .groups     = "drop"
   )
 
-# Resolve extracted names to unique NCBI TaxIDs
+# resolving extracted names to unique NCBI TaxIDs
 taxdbQuery_resp <- sapply(resp_virus_mapping$FDAregulatoryLabels, function(x) {
   entrez_search(db = "taxonomy", term = x)$count
 })
@@ -907,7 +906,7 @@ pathogen_set_resp_viruses <- merge(
   by = "FDAregulatoryLabels"
 )
 
-# 5. Remove the overly-broad "Respiratory Viruses" row and append granular results
+# removing the overly-broad "Respiratory Viruses" row and appending granular results instead
 pathogen_set1_2 <- pathogen_set1_2 |>
   filter(FDAregulatoryLabels != "Respiratory Viruses") |>
   bind_rows(pathogen_set_resp_viruses)
@@ -920,7 +919,7 @@ message(sprintf(
 
 # ==============================================================================
 # Step 8  - For 510(k) submissions still unmapped, fetching the FDA summary PDF 
-#           and using an LLM (NER) to extract organism names -> pathogen_set3.
+#           and using an LLM (NER) to extract organism names: pathogen_set3.
 # ==============================================================================
 
 mapped_submissions <- pathogen_set1_2$Submissions |>
@@ -973,7 +972,7 @@ pathogen_set1_2 <- pathogen_set1_2 |>
   ) |>
   select(FDAregulatoryLabels, Submissions, TaxID)
 
-# New organism labels from subset_3 not yet in pathogen_set1_2
+# labeling new organisms from subset_3 not yet in pathogen_set1_2
 subset_3_new <- subset_3_mapping |>
   filter(!FDAregulatoryLabels %in% pathogen_set1_2$FDAregulatoryLabels) |>
   mutate(
@@ -1091,15 +1090,13 @@ if (length(unmapped_pma_den) > 0) {
 
 # ==============================================================================
 #   Step 9  - Merge all three sets, dedupe by TaxID, and attach taxonomic metadata
-#             (rank, division, genus, species, ...) from NCBI -> FDA510kPathogens.
+#             (rank, division, genus, species, isolates) from NCBI: FDA510kPathogens.
 #
-#   NEW: also compute DetectionRank and DetectionRank_TaxID.
+#   Also compute DetectionRank and DetectionRank_TaxID.
 #
-#   Rationale
-#   ─────────
-#   The NCBI rank of a mapped TaxID reflects WHERE in the taxonomy tree that
-#   node sits — but the assay's intended detection scope is often expressed at a
-#   DIFFERENT level.  A test cleared for "Salmonella" (genus) implicitly covers
+#   The NCBI rank of a mapped TaxID reports where in the taxonomy tree that
+#   node sits.  However NAAT assay's intended detection scope is often expressed at a
+#   different level.  A test cleared for "Salmonella" (genus) implicitly covers
 #   all species; one cleared for "SARS-CoV-2" (NCBI rank = isolate) is clinically
 #   a species-level assay.  The two new columns make this explicit:
 #
@@ -1130,10 +1127,10 @@ FDA510kPathogens_NAAT <- bind_rows(pathogen_set1_2, pathogen_set3) |>
 
 message(sprintf("Step 9: %d pathogen entries after combining sets", nrow(FDA510kPathogens_NAAT)))
 
-# ── Rank hierarchy for detection-scope logic ───────────────────────────────────
+# ranking hierarchy for detection-scope logic ################
 # Ranks that carry clear diagnostic meaning, ordered from most specific to broadest.
 # "isolate" and "no rank" are NCBI bookkeeping ranks with no clinical scope meaning;
-# entries at these ranks will be walked up to the nearest ancestor with a named rank.
+# entries at these ranks are mapped to the nearest ancestor with a named rank.
 MEANINGFUL_RANKS <- c(
   "strain", "serovar", "serotype", "serogroup",
   "subspecies", "species", "species group", "species subgroup",
@@ -1143,26 +1140,24 @@ MEANINGFUL_RANKS <- c(
 
 BOOKKEEPING_RANKS <- c("isolate", "no rank", "clade", "unclassified")
 
-# ── efetch-based lineage walker ────────────────────────────────────────────────
-# Returns a list: list(detection_rank, detection_taxid) for one TaxID.
-# Uses entrez_fetch with rettype="xml" which includes the full LineageEx.
+# efetch-based lineage walker 
+# returning a list: list(detection_rank, detection_taxid) for one TaxID.
+# using entrez_fetch with rettype="xml" which includes the full LineageEx.
 get_detection_rank <- function(uid) {
   Sys.sleep(ifelse(nchar(Sys.getenv("ENTREZ_KEY")) > 0, 0.12, 0.38))
   tryCatch({
     xml_text <- entrez_fetch(db = "taxonomy", id = uid, rettype = "xml")
     xml_tree <- XML::xmlParse(xml_text, asText = TRUE)
 
-    # Own rank of this node
+   
     own_rank <- XML::xpathSApply(xml_tree, "/TaxaSet/Taxon/Rank", XML::xmlValue)
     own_rank <- if (length(own_rank) > 0) own_rank[1] else NA_character_
 
     if (!is.na(own_rank) && own_rank %in% MEANINGFUL_RANKS) {
-      # This node's rank is already meaningful — it IS the detection rank.
+      # returning the actual detection rank.
       return(list(detection_rank = own_rank, detection_taxid = as.character(uid)))
     }
-
-    # Own rank is a bookkeeping rank (isolate / no rank) or NA.
-    # Walk up the LineageEx to find the nearest named meaningful ancestor.
+    # walking up the LineageEx to find the nearest named meaningful ancestor.
     lineage_taxids <- XML::xpathSApply(
       xml_tree, "/TaxaSet/Taxon/LineageEx/Taxon/TaxId", XML::xmlValue
     )
@@ -1175,7 +1170,7 @@ get_detection_rank <- function(uid) {
                   detection_taxid = as.character(uid)))
     }
 
-    # LineageEx is ordered root → leaf; reverse to get nearest ancestor first
+    # getting nearest ancestor first  
     lineage_df <- data.frame(
       taxid = rev(lineage_taxids),
       rank  = rev(lineage_ranks),
@@ -1185,7 +1180,7 @@ get_detection_rank <- function(uid) {
     nearest <- lineage_df[lineage_df$rank %in% MEANINGFUL_RANKS, ]
 
     if (nrow(nearest) == 0) {
-      # No meaningful rank found anywhere in lineage; return own rank as-is
+      # returning own rank as-is when no meaningful rank found anywhere in lineage  
       return(list(detection_rank = own_rank %||% NA_character_,
                   detection_taxid = as.character(uid)))
     }
@@ -1200,7 +1195,7 @@ get_detection_rank <- function(uid) {
   })
 }
 
-# ── Taxonomy enrichment + detection-rank computation ─────────────────────────
+# ── Taxonomy enrichment + detection-rank mapping ─────────────────────────
 FDA510kPathogensDivisions <- with_cache("08_taxonomy_summary", FORCE_REFRESH$taxonomy_summary, function() {
   do.call(rbind, lapply(FDA510kPathogens_NAAT$TaxID, function(uid) {
     Sys.sleep(ifelse(nchar(Sys.getenv("ENTREZ_KEY")) > 0, 0.12, 0.38))
@@ -1216,14 +1211,14 @@ FDA510kPathogensDivisions <- with_cache("08_taxonomy_summary", FORCE_REFRESH$tax
       ) |>
         tidyr::unnest(rank, division, scientificname, commonname, taxid)
 
-      # Parse genus and species from scientificname (esummary does not carry them)
+      # parsing genus and species from scientificname 
       sci <- as.character(base_df$scientificname[1])
       parts <- strsplit(str_squish(sci), " ")[[1]]
       base_df$genus   <- if (length(parts) >= 1) parts[1] else NA_character_
       base_df$species <- if (length(parts) >= 2) parts[2] else NA_character_
       base_df$subsp   <- if (length(parts) >= 3) paste(parts[3:length(parts)], collapse = " ") else NA_character_
 
-      # Detection rank via lineage walk
+      # detecting rank via lineage walk
       dr <- get_detection_rank(uid)
       base_df$DetectionRank    <- dr$detection_rank
       base_df$DetectionRank_TaxID <- dr$detection_taxid
