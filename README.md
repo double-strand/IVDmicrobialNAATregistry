@@ -1,6 +1,72 @@
 # IVD microbial NAAT registry  
 Workflow dedicated to mapping FDA-Cleared / Approved IVDs Nucleic Acid Amplification Tests (NAATs) to pathogen taxonomic names. 
 
+## Installation & Setup
+
+### 1. System Prerequisites
+* **R** ($\ge$ 4.4.0 recommended)
+* **System C/C++ libraries** (required on Linux/macOS to compile `pdftools` and `xml2`):
+  * **Ubuntu / Debian:**
+    ```bash
+    sudo apt-get update && sudo apt-get install -y libpoppler-cpp-dev libxml2-dev libcurl4-openssl-dev libssl-dev
+    ```
+  * **macOS (Homebrew):**
+    ```bash
+    brew install poppler libxml2
+    ```
+  * **Windows:** Pre-compiled CRAN binaries include all required libraries out of the box.
+
+### 2. Clone the Repository
+```bash
+git clone [https://github.com/double-strand/ampRegistry.git](https://github.com/double-strand/ampRegistry.git)
+cd ampRegistry
+```
+
+### 3. Install Required R Packages
+Launch R (or open `ampRegistry.Rproj` in RStudio) and install the CRAN dependencies:
+
+```r
+install.packages(c(
+  "tidyverse",  # dplyr, tidyr, stringr, purrr, readr, tibble
+  "rvest",      # HTML scraping of FDA IVD microbial registry
+  "xml2",       # DOM parsing
+  "httr",       # HTTP requests & FDA Decision Summary PDF retrieval
+  "pdftools",   # PDF text extraction
+  "ellmer",     # Structured LLM classification & NER (Google Gemini)
+  "jsonlite",   # JSON serialization
+  "cachem",     # Local disk caching of PDF & LLM checkpoints
+  "rentrez"     # NCBI E-utilities Taxonomy queries
+))
+```
+
+### 4. Configure API Keys (`.Renviron`)
+Live execution of the LLM classification/NER steps and high-throughput NCBI Taxonomy lookups uses two API keys stored as environment variables. Create or edit `~/.Renviron` (or run `usethis::edit_r_environ()` in R):
+
+```ini
+GEMINI_API_KEY="your_google_ai_studio_api_key"
+ENTREZ_KEY="your_ncbi_entrez_api_key"
+```
+Restart your R session after saving `.Renviron`.
+* **`GEMINI_API_KEY` *(Required for live runs of Steps 3 & 8)*:** Authenticates `ellmer` with the Google Gemini API (`temperature = 0`) for NAAT technology gating and 510(k) Decision Summary Named Entity Recognition (NER).
+* **`ENTREZ_KEY` *(Recommended for Steps 6–9)*:** Raises the NCBI E-utilities rate limit from 3 requests/sec to 10 requests/sec to avoid HTTP `429` throttling during batch taxonomic resolution.
+
+### 5. Network Access Requirements
+Running the live scraping and resolution pipeline requires outbound HTTPS (`port 443`) access to:
+* `www.fda.gov` — FDA *Nucleic Acid Based Tests* microbial IVD table (Step 1)
+* `www.accessdata.fda.gov` — CDRH 510(k) / De Novo Decision Summary PDFs (Steps 3 & 8)
+* `eutils.ncbi.nlm.nih.gov` — NCBI Taxonomy E-utilities API (`esearch`, `esummary`, `efetch`) (Steps 6–9)
+* `generativelanguage.googleapis.com` — Google Gemini API endpoint (Steps 3 & 8)
+
+---
+
+## Usage
+
+### Option A: Run the Full Pipeline
+Execute `FDA510kpathogens.
+
+
+
+
 **Building that mapping required synthesizing three distinct layers of knowledge: (i) clinical diagnostics; (ii) pathogen nomenclature, and (iii) bioinformatic search patterns**.  
 **The objective was to bridge the gap between "FDA regulatory labels" and approved organism taxonomic names.**   
 The map was built using the following data normalization steps applied for creating the pathogen_synonyms map, i.e. transforming "Human-Readable Clinical Text" into "Machine-Readable Biological Identifiers."    
